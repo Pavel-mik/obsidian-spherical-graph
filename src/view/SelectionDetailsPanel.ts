@@ -38,7 +38,6 @@ export interface SelectionDetailsModel {
 }
 
 export interface SelectionDetailsCallbacks {
-	onPresentationChange?(): void;
 	onOpen(node: RenderNode, openInNewLeaf: boolean): void;
 	onSelectTag(tag: RenderTag): void;
 	onTogglePin?(
@@ -162,7 +161,6 @@ export class SelectionDetailsPanel {
 			? 'Expand selection details'
 			: 'Collapse selection details';
 		this.content.hidden = collapsed;
-		this.callbacks.onPresentationChange?.();
 	}
 
 	private render(): void {
@@ -184,7 +182,6 @@ export class SelectionDetailsPanel {
 			model.route === undefined
 		) {
 			this.element.hidden = true;
-			this.callbacks.onPresentationChange?.();
 			return;
 		}
 		this.element.hidden = false;
@@ -197,7 +194,6 @@ export class SelectionDetailsPanel {
 		if (model.route !== undefined) {
 			this.renderRoute(model.route);
 		}
-		this.callbacks.onPresentationChange?.();
 	}
 
 	private renderTag(

@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-02
+
+### Added
+
+- Click or tap a district to highlight its territory and browse its notes alphabetically in the upper-left corner of the map. Each mouse-wheel notch over the picker moves one note. Scrolling over the globe zooms.
+- Rest the pointer on the picker for half a second, or touch and hold the centered row, to see the note's outline and its direct connections on the globe. Select a heading to open a new tab at that section, even when two headings share a name.
+
+### Fixed
+
+- Auto rotate starts and resumes from the globe's current viewing angle after a manual rotation.
+- Collapsing Selection details gives the space beneath it back to the globe.
+
 ## [1.12.0] - 2026-11-23
 
 ### Changed
@@ -749,7 +761,8 @@ All notable changes to this project are documented here. The format follows
 - No telemetry, advertisements, runtime network calls, account requirement,
   remote code loading, external-file access, or note-content writes.
 
-[Unreleased]: https://github.com/Pavel-mik/obsidian-spherical-graph/compare/1.12.0...HEAD
+[Unreleased]: https://github.com/Pavel-mik/obsidian-spherical-graph/compare/1.13.0...HEAD
+[1.13.0]: https://github.com/Pavel-mik/obsidian-spherical-graph/compare/1.12.0...1.13.0
 [1.12.0]: https://github.com/Pavel-mik/obsidian-spherical-graph/compare/1.11.1...1.12.0
 [1.11.1]: https://github.com/Pavel-mik/obsidian-spherical-graph/compare/1.11.0...1.11.1
 [1.11.0]: https://github.com/Pavel-mik/obsidian-spherical-graph/compare/1.10.1...1.11.0

@@ -23,14 +23,6 @@ export function verticalFovForAspect(aspect: number): number {
 }
 
 
-/** Reserve inspector space without changing camera orientation or stored layout. */
-export function availableSceneSize(width: number, height: number, inspectorWidth = 0, inspectorHeight = 0): { width: number; height: number } {
-	if (inspectorWidth <= 0 || inspectorHeight <= 0) return { width, height };
-	return width > 760
-		? { width: Math.max(1, width - inspectorWidth - 24), height }
-		: { width, height: Math.max(1, height - inspectorHeight - 24) };
-}
-
 /** Explicit focus includes some real land context, while the city stays within
  * 14 degrees of the view centre even in narrow panes. No stored point changes.
  */

@@ -114,10 +114,17 @@ export interface RenderRouteState {
 	}>;
 }
 
+export interface DistrictPointer {
+	clientX: number;
+	clientY: number;
+	pointerType: string;
+}
+
 export interface RendererCallbacks {
 	onHover?(node: RenderNode | undefined): void;
 	onSelect?(node: RenderNode | undefined): void;
 	onSelectTag?(tag: RenderTag | undefined): void;
+	onSelectDistrict?(key: string, pointer: DistrictPointer): void;
 	onOpenNode?(node: RenderNode, openInNewLeaf: boolean): void;
 	onCameraChange?(camera: CameraState): void;
 	onContextError?(message: string): void;

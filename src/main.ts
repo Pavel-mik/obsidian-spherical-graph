@@ -1,5 +1,6 @@
 import {
 	getAllTags,
+	MarkdownView,
 	Modal,
 	Notice,
 	Plugin,
@@ -310,8 +311,8 @@ export default class SphericalGraphPlugin extends Plugin {
 					}
 				},
 				onResetCamera: () => undefined,
-				onOpenFile: (node, openInNewLeaf) =>
-					this.openFile(node, openInNewLeaf),
+				onOpenFile: (node, destination, headingLine) =>
+					this.openFile(node, destination, headingLine),
 				onCameraChange: () => undefined,
 				onMapStyleChange: (style) => {
 					const next = cloneSphericalGraphSettings(this.settings);
@@ -1152,13 +1153,25 @@ export default class SphericalGraphPlugin extends Plugin {
 
 	private async openFile(
 		node: RenderNode,
-		openInNewLeaf: boolean,
+		destination: boolean | 'tab',
+		headingLine?: number,
 	): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(node.path);
 		if (!(file instanceof TFile)) {
 			throw new Error(`The note "${node.path}" no longer exists.`);
 		}
-		await this.app.workspace.getLeaf(openInNewLeaf).openFile(file);
+		const leaf = this.app.workspace.getLeaf(destination);
+		await leaf.openFile(file);
+		if (headingLine === undefined || !(leaf.view instanceof MarkdownView) || leaf.view.file !== file) return;
+		if (leaf.view.getMode() === 'preview') {
+			// Reading view lays out its blocks asynchronously. Use Obsidian's pending
+			// navigation state so the exact line is revealed when those blocks exist.
+			leaf.setEphemeralState({ line: headingLine });
+		} else {
+			const position = { line: headingLine, ch: 0 };
+			leaf.view.editor.setCursor(position);
+			leaf.view.editor.scrollIntoView({ from: position, to: position }, true);
+		}
 	}
 
 	private showCancelledNotice(): void {

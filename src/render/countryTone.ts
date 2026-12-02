@@ -1,5 +1,5 @@
-import { createIntrinsicSphericalGrid } from '../geography/sphericalGrid';
-import { dotVec3, normalizeVec3 } from '../geometry/vector3';
+import { districtOwnerLookup } from './districtSelection';
+import { readVec3 } from '../geometry/vector3';
 import type { RenderGeography } from './renderTypes';
 import { hashString } from '../geometry/deterministicHash';
 
@@ -13,7 +13,7 @@ export function countryMaterialForLand(positions:Float32Array,territory:RenderGe
  const tones=new Float32Array(positions.length/3);
  const tints=new Float32Array(positions.length).fill(1);
  if(!territory?.countries)return {tones,tints};
- const grid=createIntrinsicSphericalGrid(territory.subdivision),countries=territory.countries;
+ const ownerAt=districtOwnerLookup(territory),countries=territory.countries;
  const groups=new Map<string,string[]>();
  for(const key of countries.keys){const parent=key.split('/')[0]!,group=groups.get(parent)??[];group.push(key);groups.set(parent,group);}
  const tintRanks=new Map<string,number>();for(const group of groups.values())group.sort().forEach((key,index)=>tintRanks.set(key,index));
@@ -28,15 +28,8 @@ export function countryMaterialForLand(positions:Float32Array,territory:RenderGe
   const parent=key.split('/')[0]!,rank=ranks.get(parent)??0;ranks.set(parent,rank+1);
   return palette[rank%palette.length]!;
  });
- let cell=0;
  for(let i=0;i<tones.length;i++){
-  const p=normalizeVec3([positions[i*3]!,positions[i*3+1]!,positions[i*3+2]!]);
-  while(true){
-   let next=cell,score=dotVec3(p,grid.vertices[cell]!);
-   for(const candidate of grid.neighbors[cell]??[]){const value=dotVec3(p,grid.vertices[candidate]!);if(value>score+1e-12){next=candidate;score=value;}}
-   if(next===cell)break;cell=next;
-  }
-  const owner=countries.ownerByCell[cell]??-1;
+  const owner=ownerAt(readVec3(positions,i));
   tones[i]=owner<0?0:countryTones[owner]??0;
   if(owner>=0)tints.set(countryTints[owner]??[1,1,1],i*3);
  }

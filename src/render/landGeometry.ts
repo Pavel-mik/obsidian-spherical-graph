@@ -44,6 +44,7 @@ const MIN_RENDERED_ISLAND_SEPARATION = 0.11;
 const MIN_ISLAND_SEA_GAP = 0.012;
 
 export interface LandSurfaceData {
+	readonly reliefDistrictIds?: Float32Array;
 	readonly occlusionTree?:TerrainTreeData;
 	readonly reliefPositions?: Float32Array;
 	readonly reliefNormals?: Float32Array;

@@ -1,5 +1,5 @@
 import { crossVec3, dotVec3, normalizeVec3, type Vec3 } from '../geometry/vector3';
-import { createIntrinsicSphericalGrid } from '../geography/sphericalGrid';
+import { districtGridFor } from './districtSelection';
 import type { RenderGeography } from './renderTypes';
 
 /** Exact dual-cell boundaries: no cosmetic smoothing can move the border over a city. */
@@ -9,7 +9,7 @@ export function buildCountryBorders(
 	insideLand?: (point: Vec3, parent: number) => boolean,
 ): Float32Array {
 	if (territory?.countries === undefined) return new Float32Array();
-	const grid = createIntrinsicSphericalGrid(territory.subdivision);
+	const grid = districtGridFor(territory);
 	const countries = territory.countries.ownerByCell;
 	const result: number[] = [];
 	for (const triangle of grid.triangles) {
@@ -43,7 +43,7 @@ export function buildCountryBorders(
 
 export function countryLabels(territory: RenderGeography['territory']): ReadonlyArray<{ key: string; label: string; center: Vec3 }> {
 	if (territory?.countries === undefined) return [];
-	const grid = createIntrinsicSphericalGrid(territory.subdivision);
+	const grid = districtGridFor(territory);
 	const { keys, ownerByCell } = territory.countries;
 	const cells = keys.map(() => [] as number[]);
 	for (let cell = 0; cell < ownerByCell.length; cell += 1) cells[ownerByCell[cell] ?? -1]?.push(cell);

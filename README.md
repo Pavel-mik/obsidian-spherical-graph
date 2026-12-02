@@ -288,6 +288,9 @@ and a reliable rename keeps the old position under the new path. Select
 | Clear selection | Click empty canvas space or press `Escape` |
 | Open note | Double-click a node or press `Enter` on a selected search result |
 | Open in new tab | `Ctrl`/`Cmd` + click |
+| Browse a district | Click or tap the land between cities to open the note picker in the upper-left corner of the map. Scroll over the picker to move one note per wheel notch. Scroll over the globe to zoom. You can also swipe the list or use the arrow keys when the list has focus. |
+| Preview a district note | Rest the pointer on the picker for half a second, or touch and hold the centered row. The globe highlights that note, its direct links and their other endpoints. Its outline appears in the Selection details area. |
+| Open a district note | Click or tap the centered row, or press `Enter`, to open a new tab. Select any heading in the outline to open the note at that exact heading. |
 | Open from selection details | Click a selected, linked, endpoint, or route note; hold `Ctrl`/`Cmd` for a new tab |
 | Hide or show selection details | Select the **Selection details** header |
 | Find and focus | Type in **Find a note or tag…** and choose a result; click elsewhere to dismiss results while keeping the query |

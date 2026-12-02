@@ -2912,3 +2912,207 @@
  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6M10 3v6l-4 4v2h12v-2l-4-4V3M12 15v6'/%3E%3C/svg%3E") center/contain no-repeat;
 }
 .spherical-graph-view .spherical-graph-inspector-actions button.spherical-graph-inspector-pin[aria-pressed=true] { color:#a58aff;border-color:#a58aff; }
+
+/* Floating panels occupy only their own footprint. The map below remains interactive. */
+.spherical-graph-stage .spherical-graph-inspector {
+	inset-block: 12px auto;
+	height: fit-content;
+	max-height: calc(100% - 24px);
+}
+.spherical-graph-stage .spherical-graph-inspector[data-collapsed="true"] {
+	inset: 12px 12px auto auto;
+	width: max-content;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+}
+.spherical-graph-inspector[data-collapsed="true"] .spherical-graph-inspector-header { gap: 12px; }
+.spherical-graph-stage[data-district-open] > .spherical-graph-inspector { display: none; }
+
+.spherical-graph-district-browser {
+	position: absolute;
+	z-index: 8;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	padding: 12px;
+	box-sizing: border-box;
+	pointer-events: none;
+}
+.spherical-graph-district-card, .spherical-graph-district-preview {
+	pointer-events: auto;
+	min-width: 0;
+	border: 1px solid var(--sg-line);
+	border-radius: 8px;
+	background: var(--sg-panel);
+	color: var(--sg-text);
+	box-shadow: 0 5px 20px rgb(0 12 16 / 32%);
+}
+.spherical-graph-district-card {
+	position: relative;
+	z-index: 8;
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: min(248px, 100%);
+	max-height: 100%;
+	margin-right: auto;
+	overflow: hidden;
+	--sg-wheel-preferred-pad: 88px;
+}
+.spherical-graph-district-header {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 4px 4px 12px;
+	border-bottom: 1px solid var(--sg-line);
+}
+.spherical-graph-district-header > div { flex: 1; min-width: 0; }
+.spherical-graph-district-header h3, .spherical-graph-district-parent {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.spherical-graph-district-header h3 { font: 600 1em/1.35 var(--font-interface); }
+.spherical-graph-district-parent, .spherical-graph-district-count {
+	color: var(--sg-muted);
+	font-size: var(--font-ui-smaller);
+}
+.spherical-graph-district-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spherical-graph-view .spherical-graph-district-header button {
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--sg-text);
+	font-size: 22px;
+}
+.spherical-graph-district-frame {
+	position: relative;
+	container-type: size;
+	height: calc(var(--sg-wheel-row) + 2 * var(--sg-wheel-preferred-pad));
+	min-height: var(--sg-wheel-row);
+}
+.spherical-graph-district-frame::before {
+	position: absolute;
+	inset: 50% 0 auto;
+	transform: translateY(-50%);
+	height: var(--sg-wheel-row);
+	box-sizing: border-box;
+	border-block: 1px solid var(--sg-line);
+	border-inline-start: 3px solid #78d7ca;
+	background: var(--sg-panel-hover);
+	content: '';
+}
+.spherical-graph-district-wheel {
+	--sg-wheel-pad: max(0px, calc((100cqh - var(--sg-wheel-row)) / 2));
+	position: relative;
+	height: 100%;
+	overflow: hidden auto;
+	overflow-anchor: none;
+	overscroll-behavior: contain;
+	touch-action: pan-y;
+	scrollbar-width: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	mask-image: linear-gradient(to bottom, transparent, #000 var(--sg-wheel-pad),
+		#000 calc(100% - var(--sg-wheel-pad)), transparent);
+}
+.spherical-graph-district-wheel:focus-visible { outline: 2px solid var(--sg-focus); outline-offset: -2px; }
+.spherical-graph-district-track { position: relative; height: calc(100% + var(--sg-wheel-travel, 0px)); }
+.spherical-graph-district-option, .spherical-graph-district-empty {
+	position: absolute;
+	inset: calc(var(--sg-wheel-pad) + var(--sg-row-offset, 0px)) 0 auto;
+	height: var(--sg-wheel-row);
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-inline: 14px;
+	color: var(--sg-muted);
+	cursor: pointer;
+}
+.spherical-graph-district-option > div { min-width: 0; }
+.spherical-graph-district-option > div > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spherical-graph-district-option small { font-size: 10px; }
+.spherical-graph-district-option[aria-selected="true"] { color: var(--sg-text); font-weight: 600; }
+.spherical-graph-district-option[aria-selected="true"]::after { content: '↗'; color: var(--sg-focus); }
+.spherical-graph-district-preview[hidden] { display: none; }
+.spherical-graph-outline-header { flex: none; padding: 10px 12px 4px; border-bottom: 1px solid var(--sg-line); }
+.spherical-graph-outline-header .spherical-graph-inspector-eyebrow { color: var(--sg-muted); }
+.spherical-graph-view button.spherical-graph-district-preview-title {
+	display: block;
+	flex: none;
+	width: 100%;
+	height: auto;
+	min-height: 32px;
+	padding: 4px 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: start;
+	font-weight: 600;
+	background: transparent;
+	box-shadow: none;
+	color: var(--sg-text);
+	border: 0;
+}
+.spherical-graph-district-preview-title::after { content: ' ↗'; color: #78d7ca; }
+.spherical-graph-district-preview-body {
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 4px 8px 8px;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+.spherical-graph-district-preview-body ul { list-style: none; margin: 0; padding: 0; }
+.spherical-graph-district-preview-body ul ul { margin-inline-start: 8px; padding-inline-start: 8px; border-inline-start: 1px solid var(--sg-line); }
+.spherical-graph-view .spherical-graph-district-preview-body button {
+	display: block;
+	width: 100%;
+	height: auto;
+	min-height: 32px;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	box-shadow: none;
+	color: var(--sg-text);
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.spherical-graph-view .spherical-graph-district-preview-body button:is(:hover, :focus-visible) { background: var(--sg-panel-hover); color: var(--sg-focus); }
+.spherical-graph-outline-empty { padding: 8px; color: var(--sg-muted); }
+.spherical-graph-view:is([data-device="phone"], [data-device="tablet"]) .spherical-graph-district-preview button { min-height: 44px; }
+@container (max-width: 760px) {
+	.spherical-graph-stage .spherical-graph-inspector { inset-block: auto 12px; max-height: 42%; }
+	.spherical-graph-stage .spherical-graph-inspector[data-collapsed="true"] { inset: auto 12px 12px auto; }
+	.spherical-graph-district-card { max-height: 58%; }
+	.spherical-graph-stage .spherical-graph-district-preview {
+		position: static;
+		align-self: stretch;
+		flex: 0 1 auto;
+		margin-top: auto;
+		width: auto;
+		max-width: 100%;
+	}
+}
+@container (max-width: 600px) {
+	.spherical-graph-district-card { --sg-wheel-preferred-pad: 44px; }
+}
+@media (max-height: 540px) {
+	.spherical-graph-district-card { --sg-wheel-preferred-pad: 44px; }
+}
+@media (prefers-contrast: more) {
+	.spherical-graph-district-wheel { mask-image: none; }
+}

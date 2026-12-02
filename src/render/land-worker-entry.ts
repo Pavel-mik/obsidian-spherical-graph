@@ -27,7 +27,7 @@ self.addEventListener('message', (event: MessageEvent<unknown>) => {
 			request.nodeDegrees,
 			request.countryDisplayTerritory,
 		);
-		const data=decorateLandRelief(raw,new TerrainSurface(request.geography,request.positions,request.seed??0,request.edges??[],request.nodeDegrees));
+		const data=decorateLandRelief(raw,new TerrainSurface(request.geography,request.positions,request.seed??0,request.edges??[],request.nodeDegrees),request.countryDisplayTerritory ?? request.geography.territory);
 		const response: LandWorkerResponse = {
 			type: 'completed',
 			requestId: request.requestId,
@@ -37,6 +37,7 @@ self.addEventListener('message', (event: MessageEvent<unknown>) => {
 			...(data.occlusionTree?[data.occlusionTree.bounds.buffer,data.occlusionTree.nodes.buffer,data.occlusionTree.triangles.buffer]:[]),
 			...[data.reliefPositions,data.reliefNormals,data.reliefElevations,data.reliefBeachPositions,data.coastalWallPositions,data.reliefCoastPositions,data.reliefBorderPositions,data.reliefShades,data.reliefCountryTints,data.reliefStrata].filter((v):v is Float32Array=>v!==undefined).map(v=>v.buffer),
 			...(data.reliefColorIndices?[data.reliefColorIndices.buffer]:[]),
+			...(data.reliefDistrictIds ? [data.reliefDistrictIds.buffer] : []),
 			data.positions.buffer,
 			data.colorIndices.buffer,
 			data.shades.buffer,

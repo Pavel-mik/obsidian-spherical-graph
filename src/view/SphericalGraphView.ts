@@ -13,6 +13,10 @@ import {
 } from '../graph/shortestPaths';
 import { UI_STRINGS } from '../i18n';
 import { MobilePresentationModal } from './MobilePresentationModal';
+import { DistrictBrowser } from './DistrictBrowser';
+import { districtNotes } from './DistrictWheel';
+import { renderDistrictOutline } from './districtPreview';
+import type { DistrictPointer } from '../render/renderTypes';
 import { SphericalGraphRenderer } from '../render/SphericalGraphRenderer';
 import {
 	DEFAULT_RENDER_FILTERS,
@@ -87,6 +91,7 @@ export class SphericalGraphView extends ItemView {
 	private followSearch: FollowSearchController | undefined;
 	private searchState: FollowSearchState = EMPTY_SEARCH_STATE;
 	private detailsPanel: SelectionDetailsPanel | undefined;
+	private districtBrowser?: DistrictBrowser;
 	private statusPresenter: LayoutStatusPresenter | undefined;
 	private autoRotateToggle: HTMLInputElement | undefined;
 	private autoRotateLabel: HTMLLabelElement | undefined;
@@ -132,6 +137,11 @@ export class SphericalGraphView extends ItemView {
 			}
 			if (this.toolbar?.closeMenu(true)) {
 				event.stopPropagation();
+				return false;
+			}
+			if (this.districtBrowser) {
+				event.stopPropagation();
+				this.closeDistrict(true);
 				return false;
 			}
 			const search = this.toolbar?.search;
@@ -357,6 +367,7 @@ export class SphericalGraphView extends ItemView {
 					onSelectTag: (tag) => {
 						this.handleTagSelection(tag);
 					},
+					onSelectDistrict: (key, pointer) => this.openDistrict(key, pointer),
 					onCameraChange: (camera) => {
 						this.invoke(() =>
 							this.options.callbacks.onCameraChange(camera),
@@ -383,7 +394,6 @@ export class SphericalGraphView extends ItemView {
 			);
 		}
 		this.detailsPanel = new SelectionDetailsPanel(this.stage, {
-			onPresentationChange: () => this.renderer?.invalidateViewport(),
 			onOpen: (node, openInNewLeaf) => {
 				this.invoke(() =>
 					this.options.callbacks.onOpenFile(node, openInNewLeaf),
@@ -403,6 +413,7 @@ export class SphericalGraphView extends ItemView {
 
 	async onClose(): Promise<void> {
 		this.opened = false;
+		this.closeDistrict();
 		this.followSearch?.dispose();
 		this.followSearch = undefined;
 		this.searchState = EMPTY_SEARCH_STATE;
@@ -501,6 +512,7 @@ export class SphericalGraphView extends ItemView {
 	updateSettings(settings: SphericalGraphSettings): void {
 		this.currentSettings = parseSphericalGraphSettings(settings);
 		this.renderer?.updateAppearance(this.currentSettings.appearance);
+		this.reconcileDistrict();
 		this.toolbar?.setMapStyle(this.currentSettings.appearance.mapStyle);
 		this.toolbar?.setSurfaceMode(
 			this.currentSettings.appearance.surfaceMode,
@@ -530,6 +542,7 @@ export class SphericalGraphView extends ItemView {
 	}
 
 	focusNode(nodeId: string): boolean {
+		this.closeDistrict();
 		this.selectedTagId = undefined;
 		this.selectedNodeId = nodeId;
 		this.renderer?.setSelectedTag(undefined);
@@ -544,6 +557,7 @@ export class SphericalGraphView extends ItemView {
 	 * exists. Calling it again clears the current or in-progress route.
 	 */
 	toggleRouteSelection(): boolean {
+		this.closeDistrict();
 		const snapshot = this.model.snapshot;
 		const routeNodes =
 			snapshot?.nodes.filter(
@@ -670,6 +684,7 @@ export class SphericalGraphView extends ItemView {
 			this.toolbar?.setFilterState(this.displayFilters);
 			this.renderer?.setFilters(this.displayFilters);
 			this.detailsPanel?.setSnapshot(snapshot);
+			this.reconcileDistrict();
 			this.detailsPanel?.setPinnedNodeIds(this.pinnedNodeIds);
 			if (
 				this.selectedNodeId !== undefined &&
@@ -708,10 +723,55 @@ export class SphericalGraphView extends ItemView {
 		this.renderer.resetCamera();
 	}
 
+	private openDistrict(key: string, pointer: DistrictPointer): void {
+		if (!this.stage || !this.model.snapshot || this.presentationMode ||
+			this.routeSelection.kind === 'select-source' || this.routeSelection.kind === 'select-target') return;
+		if (this.districtBrowser?.key !== key) {
+			this.handleNodeSelection(undefined, false);
+			this.districtBrowser = new DistrictBrowser(this.stage, key, {
+				close: () => this.closeDistrict(true),
+				open: (node, line) => this.invoke(() => this.options.callbacks.onOpenFile(node, 'tab', line)),
+				preview: (node, target, signal, jump) => {
+					const renderer = this.renderer;
+					renderer?.setDistrictPreviewNode(node.id);
+					signal.addEventListener('abort', () => renderer?.setDistrictPreviewNode(undefined), { once: true });
+					renderDistrictOutline(this.app, node, target, signal, jump);
+				},
+			});
+			this.stage.dataset.districtOpen = 'true';
+		}
+		this.reconcileDistrict();
+		this.districtBrowser?.show(pointer);
+	}
+
+	private reconcileDistrict(): void {
+		const browser = this.districtBrowser;
+		if (!browser) return;
+		const { showContinents, surfaceMode } = this.currentSettings.appearance;
+		const snapshot = this.model.snapshot;
+		if (!snapshot || !showContinents || surfaceMode === 'hidden' || !this.renderer?.setSelectedDistrict(browser.key)) {
+			this.closeDistrict();
+			return;
+		}
+		browser.setNotes(districtNotes(browser.key, snapshot.nodes, this.displayFilters));
+	}
+
+	private closeDistrict(restoreFocus = false): void {
+		if (!this.districtBrowser) return;
+		this.districtBrowser.dispose();
+		this.districtBrowser = undefined;
+		this.renderer?.setSelectedDistrict(undefined);
+		if (this.stage) {
+			delete this.stage.dataset.districtOpen;
+			if (restoreFocus) this.stage.querySelector('canvas')?.focus({ preventScroll: true });
+		}
+	}
+
 	private handleNodeSelection(
 		node: RenderNode | undefined,
 		focus: boolean,
 	): void {
+		this.closeDistrict();
 		this.selectedTagId = undefined;
 		this.selectedNodeId = node?.id;
 		this.renderer?.setSelectedTag(undefined);
@@ -751,6 +811,7 @@ export class SphericalGraphView extends ItemView {
 		if (tag !== undefined && !this.displayFilters.showTags) {
 			return;
 		}
+		this.closeDistrict();
 		this.selectedNodeId = undefined;
 		this.selectedTagId = tag?.id;
 		this.renderer?.setSelectedNode(undefined);
@@ -764,6 +825,7 @@ export class SphericalGraphView extends ItemView {
 
 	private changeDisplayFilters(filters: RenderFilterState): void {
 		this.displayFilters = { ...filters };
+		this.reconcileDistrict();
 		this.renderer?.setFilters(this.displayFilters);
 		this.toolbar?.setFilterState(this.displayFilters);
 		const snapshot = this.model.snapshot;
@@ -1111,6 +1173,7 @@ export class SphericalGraphView extends ItemView {
 			return;
 		}
 		const requestToken = ++this.presentationRequestToken;
+		this.closeDistrict();
 		this.presentationMode = true;
 		this.autoRotationBeforePresentation = this.autoRotationEnabled;
 		root.dataset.presentation = 'true';
@@ -1274,6 +1337,7 @@ export class SphericalGraphView extends ItemView {
 		);
 		this.currentSettings.appearance.surfaceMode = mode;
 		this.renderer?.setSurfaceMode(mode);
+		this.reconcileDistrict();
 		this.invoke(() =>
 			this.options.callbacks.onSurfaceModeChange(mode),
 		);
@@ -1299,6 +1363,7 @@ export class SphericalGraphView extends ItemView {
 		);
 		this.currentSettings.appearance.showContinents = visible;
 		this.renderer?.updateAppearance(this.currentSettings.appearance);
+		this.reconcileDistrict();
 		this.invoke(() =>
 			this.options.callbacks.onContinentsVisibilityChange(visible),
 		);

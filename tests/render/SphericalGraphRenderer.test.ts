@@ -9,6 +9,32 @@ import { RENDERER_CAMERA_NEAR_PLANE, SphericalGraphRenderer } from '../../src/re
 import { parseSphericalGraphSettings, type AppearanceSettings } from '../../src/settings/settings';
 import { tagOrbitRadiusForAppearance } from '../../src/render/TagLayer';
 
+describe('district note preview', () => {
+	it('uses the normal node, link and label selection styles without changing the map’s actual selection', () => {
+		const renderer = Object.create(SphericalGraphRenderer.prototype) as SphericalGraphRenderer;
+		const nodes = { updateSelection: vi.fn() };
+		const edges = { updateSelection: vi.fn(), updateHover: vi.fn() };
+		const labels = { updateSelection: vi.fn() };
+		const tags = { updateSelection: vi.fn(), updateSelectedTag: vi.fn() };
+		const picking = { setSelectedNode: vi.fn() };
+		const selection = { selectedNodeId: 'clicked', activeNodeId: 'active' };
+		Object.assign(renderer, { selection, nodeLayer: nodes, edgeLayer: edges, labelLayer: labels, tagLayer: tags,
+			pickingController: picking, requestRender: vi.fn() });
+		renderer.setDistrictPreviewNode('preview');
+		renderer.setHoveredNode('under-mouse');
+		const expected = { selectedNodeId: 'preview', activeNodeId: 'active', hoveredNodeId: 'under-mouse' };
+		expect(nodes.updateSelection).toHaveBeenLastCalledWith(expected);
+		expect(labels.updateSelection).toHaveBeenLastCalledWith(expected);
+		expect(edges.updateSelection).toHaveBeenLastCalledWith('preview');
+		expect(tags.updateSelection).toHaveBeenLastCalledWith('preview');
+		expect(selection.selectedNodeId).toBe('clicked');
+		renderer.setDistrictPreviewNode(undefined);
+		expect(edges.updateSelection).toHaveBeenLastCalledWith('clicked');
+		expect(nodes.updateSelection).toHaveBeenLastCalledWith(selection);
+		expect(picking.setSelectedNode).not.toHaveBeenCalled();
+	});
+});
+
 describe('shared satellite height across device profiles', () => {
 	it.each(['desktop', 'tablet', 'phone'])('keeps the default and saved heights on %s', (deviceClass) => {
 		const renderer = Object.create(SphericalGraphRenderer.prototype) as {
@@ -31,6 +57,20 @@ interface RotationHarness {
 	autoRotationActive: boolean;
 	lastAutoRotationTimestamp?: number;
 }
+
+describe('selection details viewport', () => {
+	it.each([[1200, 800], [410, 720]])('renders across the whole %i by %i stage beneath a floating inspector', (width, height) => {
+		const renderer = Object.create(SphericalGraphRenderer.prototype) as { resize(): void };
+		const setSize = vi.fn();
+		Object.assign(renderer, {
+			container: { clientWidth: width, clientHeight: height, querySelector: () => ({ hidden: false, offsetWidth: 288, offsetHeight: 39 }) },
+			appearance: { mapStyle: 'atlas' }, ownerWindow: { devicePixelRatio: 1 }, canvas: { style: {} },
+			webglRenderer: { setSize, setPixelRatio: vi.fn() }, camera: new PerspectiveCamera(), requestRender: vi.fn(),
+		});
+		renderer.resize();
+		expect(setSize).toHaveBeenCalledWith(width, height, false);
+	});
+});
 
 describe('SphericalGraphRenderer automatic rotation', () => {
 	it.each([
@@ -55,6 +95,9 @@ describe('SphericalGraphRenderer automatic rotation', () => {
 		const screenEquator = equator.clone().project(camera);
 		const position = camera.position.clone();
 		const orientation = camera.quaternion.clone();
+		// After a restored, rolled view Arcball can report a different up hint
+		// from the orientation it just drew. Reconstructing with lookAt jumps.
+		camera.up.set(0.6, -0.5, 0.3).normalize();
 		renderer.camera = camera;
 		renderer.autoRotationActive = true;
 		Reflect.set(renderer, 'controls', { update: vi.fn() });

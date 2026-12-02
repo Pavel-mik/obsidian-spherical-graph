@@ -5,6 +5,7 @@ import {
 	Color,
 	PerspectiveCamera,
 	Raycaster,
+	type Ray,
 	Vector3,
 	Matrix4,
 	DoubleSide,
@@ -24,6 +25,7 @@ import { decorateLandRelief } from './reliefGeometry';
 import { surfaceForSnapshot } from './terrainSurface';
 import { TerrainOcclusionIndex,buildTerrainTree } from './terrainOcclusion';
 import { countryTerritoryForDisplay } from './countryPresentation';
+import { DISTRICT_VERTEX_GLSL, DISTRICT_MASK_GLSL } from './districtSelection';
 import { SPHERE_RADIUS } from '../constants';
 import { hashString } from '../geometry/deterministicHash';
 import { AppearanceSettings } from '../settings/settings';
@@ -202,6 +204,7 @@ export class SphereLayer {
 	private readonly terrainRay=new Raycaster();
 	private readonly rayDirection=new Vector3();
 	private landOcclusion:TerrainOcclusionIndex|undefined;
+	private selectedDistrict = -1;
 	private readonly inverseTerrain=new Matrix4();
 	private readonly localEye=new Vector3();
 	private readonly localTarget=new Vector3();
@@ -349,6 +352,21 @@ export class SphereLayer {
 		this.landRevision = undefined;
 	}
 
+	setSelectedDistrict(index: number): void {
+		this.selectedDistrict = index;
+		if (this.landMaterial) this.landMaterial.uniforms.selectedDistrict!.value = index;
+	}
+
+	districtPoint(ray: Ray): Vector3 | null {
+		if (!this.landMesh?.visible || !this.landOcclusion) return null;
+		// Stop at the visible hemisphere. An ocean click cannot pick land behind it.
+		const distance = -ray.origin.dot(ray.direction);
+		if (distance <= 0) return null;
+		const end = ray.at(distance, new Vector3());
+		const hit = this.landOcclusion.firstHit(ray.origin, end);
+		return hit === undefined ? null : ray.at(hit * distance, end);
+	}
+
 	/** Exact CPU geometry agrees with the depth buffer for picking and DOM labels. */
 	isTerrainOccluded(camera:Vector3,point:Vector3):boolean{
 	 if(this.appearance.surfaceMode!=='solid'||!this.appearance.showContinents)return false;
@@ -422,7 +440,7 @@ export class SphereLayer {
 	}
 
 	private applyLandData(data: LandSurfaceData): void {
-		if(!data.reliefPositions&&this.snapshot)data=decorateLandRelief(data,surfaceForSnapshot(this.snapshot));
+		if(!data.reliefPositions&&this.snapshot)data=decorateLandRelief(data,surfaceForSnapshot(this.snapshot),countryTerritoryForDisplay(this.snapshot));
 		this.removeLand();
 		this.landData = data;
 		const beachGeometry = new BufferGeometry();
@@ -500,6 +518,7 @@ export class SphereLayer {
 		geometry.setAttribute('lightColor', new BufferAttribute(new Float32Array(landPositions.length), 3));
 		geometry.setAttribute('countryTint',new BufferAttribute(data.reliefCountryTints??data.countryTints??new Float32Array(landPositions.length).fill(1),3));
 		geometry.setAttribute('strata',new BufferAttribute(data.reliefStrata??new Float32Array(landVertexCount),1));
+		geometry.setAttribute('districtId', new BufferAttribute(data.reliefDistrictIds ?? new Float32Array(landVertexCount).fill(-1), 1));
 		geometry.setAttribute('normal',new BufferAttribute(data.reliefNormals??data.positions.slice(),3));
 		geometry.setAttribute('elevation',new BufferAttribute(data.reliefElevations??new Float32Array(landVertexCount),1));
 		for(const name of ['mineralAColor','mineralBColor','mineralCColor'])geometry.setAttribute(name,new BufferAttribute(new Float32Array(landPositions.length),3));
@@ -513,6 +532,7 @@ export class SphereLayer {
 			transparent: false,
 			uniforms: {
 				landOpacity: { value: 1 },
+				selectedDistrict: { value: this.selectedDistrict },
 				detailFade: { value: 1 },
 			},
 			vertexShader: `
@@ -520,6 +540,7 @@ export class SphereLayer {
 				attribute vec3 shadeColor;
 				attribute vec3 lightColor;
 				attribute vec3 countryTint;
+				${DISTRICT_VERTEX_GLSL}
 				attribute float strata;
 				attribute float elevation;
 				attribute vec3 mineralAColor;
@@ -541,6 +562,7 @@ export class SphereLayer {
 
 				void main() {
 					landColor = color;
+					${DISTRICT_MASK_GLSL}
 					landShadeColor = shadeColor;
 					landLightColor = lightColor;
 					landCountryTint=countryTint;landStrata=strata;

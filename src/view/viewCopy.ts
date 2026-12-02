@@ -4,6 +4,17 @@ import { UI_STRINGS } from '../i18n';
  * Visible control and confirmation copy is intentionally closed over the
  * design-system allowlist. Titles and aria labels reuse these exact values.
  */
+export const DISTRICT_COPY = {
+	common: 'Common',
+	close: 'Close district',
+	open: 'Open note',
+	preview: 'Outline',
+	noHeadings: 'No headings in this note.',
+	indexing: 'Loading outline…',
+	empty: 'No visible notes in this district',
+	unavailable: 'This note is no longer available.',
+} as const;
+
 export const VIEW_CONTROL_COPY = {
 	graphControls: 'Map controls',
 	closeGraphControls: 'Close map controls',
