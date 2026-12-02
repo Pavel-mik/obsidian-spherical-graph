@@ -4,7 +4,7 @@ import { NODE_SURFACE_LIFT, SPHERE_RADIUS } from '../../src/constants';
 import { PickingController } from '../../src/render/PickingController';
 import type { SurfaceMode } from '../../src/settings/settings';
 
-function harness(z: number) {
+function harness(z: number, district?: string) {
 	const handlers = new Map<string, (event: unknown) => void>();
 	let time = 0;
 	const timers: Array<{due:number; run:()=>void; cancelled:boolean}> = [];
@@ -41,13 +41,14 @@ function harness(z: number) {
 	let terrainBlocked=false;
 	let nodeLabelVisible=false;
 	const onHover=vi.fn();
+	const pickDistrict = vi.fn(() => district);
 	const picking = new PickingController(canvas, camera,
 		{ mesh, nodeForInstance: () => node },
 		{ mesh: undefined, isTagPickable: () => false, tagForInstance: () => undefined },
-		{ onSelect, onOpen, onHover }, { getSurfaceMode: () => mode,isTerrainOccluded:()=>terrainBlocked,hasNodeLabel:()=>nodeLabelVisible });
+		{ onSelect, onOpen, onHover }, { pickDistrict, getSurfaceMode: () => mode,isTerrainOccluded:()=>terrainBlocked,hasNodeLabel:()=>nodeLabelVisible });
 	const event = { button: 0, pointerId: 1, pointerType: 'mouse', clientX: 100, clientY: 100 };
 	return {
-		onSelect, onOpen, onHover, tooltip, advance,
+		onSelect, onOpen, onHover, tooltip, advance, pickDistrict,
 		setOverlay: (value: boolean) => { overlay = value; },
 		touchPointer: (type: string, pointerId = 1, x = 100) => handlers.get(type)?.({ ...event, pointerType: 'touch', pointerId, clientX: x }),
 		endTouch: () => {
@@ -67,6 +68,28 @@ function harness(z: number) {
 }
 
 describe('PickingController globe occlusion', () => {
+	it('selects land only after touch tolerance and ignores scrolling, hover and multi-touch', () => {
+		const h = harness(SPHERE_RADIUS + NODE_SURFACE_LIFT, 'Study/History');
+		const tap = (x: number) => { h.touchPointer('pointerdown', 1, x); h.touchPointer('pointerup', 1, x); };
+		tap(110);
+		expect(h.onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'node' }));
+		h.move();
+		h.touchPointer('pointerdown', 1, 150);
+		h.touchPointer('pointermove', 1, 173);
+		h.touchPointer('pointerup', 1, 173);
+		h.touchPointer('pointerdown', 1, 150);
+		h.touchPointer('pointerdown', 2, 170);
+		h.touchPointer('pointerup', 2, 170);
+		h.touchPointer('pointerup', 1, 150);
+		expect(h.pickDistrict).not.toHaveBeenCalled();
+		tap(150);
+		expect(h.onSelect).toHaveBeenLastCalledWith({
+			kind: 'district', key: 'Study/History', pointer: { clientX: 150, clientY: 100, pointerType: 'touch' },
+		});
+		expect(h.pickDistrict).toHaveBeenCalledOnce();
+		h.dispose();
+	});
+
 	it('consumes the browser click only when a handled tap has put a panel under the finger', () => {
 		const h = harness(SPHERE_RADIUS + NODE_SURFACE_LIFT);
 		h.touchPointer('pointerdown');

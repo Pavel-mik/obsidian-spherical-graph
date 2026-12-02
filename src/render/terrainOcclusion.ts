@@ -27,8 +27,16 @@ export function buildTerrainTree(positions:Float32Array):TerrainTreeData {
 export class TerrainOcclusionIndex {
  constructor(private readonly positions:Float32Array,private readonly tree:TerrainTreeData){}
  occludesSegment(origin:Point,end:Point,maxT=1):boolean{
+  return this.intersection(origin,end,maxT,true)!==undefined;
+ }
+ /** Fraction along a segment to the nearest visible terrain triangle. */
+ firstHit(origin:Point,end:Point):number|undefined{
+  return this.intersection(origin,end,1,false);
+ }
+ private intersection(origin:Point,end:Point,maxT:number,anyHit:boolean):number|undefined{
   const dx=end.x-origin.x,dy=end.y-origin.y,dz=end.z-origin.z;
-  if(!this.tree.nodes.length||!Number.isFinite(dx+dy+dz)||dx*dx+dy*dy+dz*dz<1e-20)return false;
+  if(!this.tree.nodes.length||!Number.isFinite(dx+dy+dz)||dx*dx+dy*dy+dz*dz<1e-20)return undefined;
+  let first:number|undefined;
   const {bounds,nodes,triangles}=this.tree,stack=[0],o=[origin.x,origin.y,origin.z],d=[dx,dy,dz],p=this.positions;
   while(stack.length){const node=stack.pop()!;let near=0,far=maxT,hit=true;
    for(let axis=0;axis<3;axis++){const min=bounds[node*6+axis]!,max=bounds[node*6+3+axis]!;
@@ -43,8 +51,9 @@ export class TerrainOcclusionIndex {
     const px=dy*fz-dz*fy,py=dz*fx-dx*fz,pz=dx*fy-dy*fx,det=ex*px+ey*py+ez*pz;if(det<=1e-12)continue;
     const tx=origin.x-ax,ty=origin.y-ay,tz=origin.z-az,u=(tx*px+ty*py+tz*pz)/det;if(u< -1e-9||u>1+1e-9)continue;
     const qx=ty*ez-tz*ey,qy=tz*ex-tx*ez,qz=tx*ey-ty*ex,v=(dx*qx+dy*qy+dz*qz)/det;if(v< -1e-9||u+v>1+1e-9)continue;
-    const t=(fx*qx+fy*qy+fz*qz)/det;if(t>1e-6&&t<maxT)return true;
+    const t=(fx*qx+fy*qy+fz*qz)/det;
+    if(t>1e-6&&t<maxT){if(anyHit)return t;first=t;maxT=t;}
    }
-  }return false;
+  }return first;
  }
 }

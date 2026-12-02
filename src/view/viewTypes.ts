@@ -76,7 +76,7 @@ export interface SphericalGraphViewCallbacks {
 	onRenew(): Promise<void> | void;
 	onCancel(): Promise<void> | void;
 	onResetCamera?(camera: CameraState): Promise<void> | void;
-	onOpenFile(node: RenderNode, openInNewLeaf: boolean): Promise<void> | void;
+	onOpenFile(node: RenderNode, destination: boolean | 'tab', headingLine?: number): Promise<void> | void;
 	onCameraChange(camera: CameraState): Promise<void> | void;
 	onMapStyleChange?(style: MapStyle): Promise<void> | void;
 	onSurfaceModeChange(mode: SurfaceMode): Promise<void> | void;

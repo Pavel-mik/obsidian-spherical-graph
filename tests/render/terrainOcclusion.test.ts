@@ -10,6 +10,10 @@ it('matches exact front-face raycasts with segment clearance and keeps source ge
   for(const radius of [9.5,10.08,-12]){const point=direction.clone().multiplyScalar(radius),distance=origin.distanceTo(point);ray.set(origin,point.clone().sub(origin).normalize());ray.far=distance-.015;expect(index.occludesSegment(origin,point,1-.015/distance)).toBe(ray.intersectObject(mesh,false).length>0);}
  }
  expect(index.occludesSegment(new Vector3(27,0,0),new Vector3(27,0,0))).toBe(false);
+ const eye=new Vector3(0,0,27),end=new Vector3(4,0,0);
+ ray.set(eye,end.clone().sub(eye).normalize());ray.far=eye.distanceTo(end);
+ expect(index.firstHit(eye,end)!*ray.far).toBeCloseTo(ray.intersectObject(mesh,false)[0]!.distance,5);
+ expect(index.firstHit(eye,new Vector3(0,10,27))).toBeUndefined();
  expect(new TerrainOcclusionIndex(new Float32Array(),buildTerrainTree(new Float32Array())).occludesSegment(new Vector3(27,0,0),new Vector3())).toBe(false);
  expect(positions).toEqual(before);geometry.dispose();material.dispose();
 });

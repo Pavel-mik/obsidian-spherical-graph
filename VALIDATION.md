@@ -1,5 +1,13 @@
 # Validation
 
+## District browsing and note previews (1.13.0)
+
+On 2026-12-02, the desktop test ran in an isolated Obsidian vault containing 121 saved note positions and two pins. In Efficient atlas and Living cartography, the picker opened 12 CSS pixels from the top and left of the map. A wheel notch advanced one note over the picker and zoomed over the globe. The outline appeared after 510 ms and 511 ms, respectively. All 13 incident edges and the colors of the 13 neighboring notes matched a direct click on the same note. Opening the preview kept the district selected and its outline available.
+
+Touch emulation checked a phone and tablet. Swiping moved the selection, holding a row showed its connections and tapping an outline heading opened a new tab. The picker and outline also fit together in a short phone viewport. A separate navigation check opened the second of two identically named headings at its correct line in both editing and reading modes. Both map styles preserved every saved note position and both pins.
+
+The local release check for `1.13.0` passed lint, TypeScript, all 454 tests in 75 files, the production build and tag validation. The production dependency audit reported zero vulnerabilities.
+
 ## Efficient atlas and compact storage on a 5,000-note vault
 
 Local development build tested on 2026-11-23 against release 1.11.1 at `41fd18f`. An isolated Obsidian 1.14.4 desktop instance indexed 5,000 generated Markdown files with 25,000 distinct weighted links, six continents and 18 countries. All three runs used the same saved layout and camera, a 980 × 601 CSS-pixel canvas and Intel UHD Graphics through D3D11.

@@ -1,6 +1,7 @@
 import { LabelPlacement } from './LabelPlacement';
 import {
 	Group,
+	Matrix4,
 	PerspectiveCamera,
 	Quaternion,
 	Scene,
@@ -32,6 +33,8 @@ import {
 } from './renderTypes';
 import { releaseTerrainForSnapshot } from './terrainSurface';
 import { AtlasSphereLayer } from './AtlasSphereLayer';
+import { countryTerritoryForDisplay } from './countryPresentation';
+import { districtOwnerLookup } from './districtSelection';
 import { SphereLayer } from './SphereLayer';
 import { TagLayer } from './TagLayer';
 import { PinLayer } from './PinLayer';
@@ -41,7 +44,7 @@ import {
 	renderNodeKind,
 	type RenderFilterState,
 } from './renderFilters';
-import { availableSceneSize, focusDirectionWithContext, landContextForNode, verticalFovForAspect } from './cameraFraming';
+import { focusDirectionWithContext, landContextForNode, verticalFovForAspect } from './cameraFraming';
 import {
 	AutoRotationPauseController,
 	automaticRotationAngle,
@@ -99,7 +102,11 @@ export class SphericalGraphRenderer {
 	private theme: RenderTheme;
 	private snapshot: PreparedRenderSnapshot | undefined;
 	private selection: RenderSelectionState = {};
+	private districtPreviewNodeId?: string;
 	private selectedTagId: string | undefined;
+	private selectedDistrictKey?: string;
+	private districtKeys: readonly string[] = [];
+	private ownerAt = districtOwnerLookup(undefined);
 	private filters: RenderFilterState = DEFAULT_RENDER_FILTERS;
 	private resizeObserver: ResizeObserver | undefined;
 	private themeObserver: MutationObserver | undefined;
@@ -154,8 +161,8 @@ export class SphericalGraphRenderer {
 		this.canvas.setAttribute(
 			'aria-label',
 			this.profile.isMobile
-				? 'Interactive spherical graph. Drag to rotate, pinch to zoom, and tap a city or satellite to select it.'
-				: 'Interactive spherical graph. Drag to rotate and use the wheel to zoom.',
+				? 'Interactive spherical graph. Drag to rotate, pinch to zoom, and tap a city, satellite or district to select it.'
+				: 'Interactive spherical graph. Drag to rotate, use the wheel to zoom, or click a district to browse its notes.',
 		);
 
 		this.webglRenderer = new WebGLRenderer({
@@ -233,6 +240,10 @@ export class SphericalGraphRenderer {
 					this.callbacks.onHover?.(node);
 				},
 				onSelect: (item) => {
+					if (item?.kind === 'district') {
+						this.callbacks.onSelectDistrict?.(item.key, item.pointer);
+						return;
+					}
 					if (item?.kind === 'tag') {
 						this.setSelectedNode(undefined);
 						this.setSelectedTag(item.tag.id);
@@ -256,6 +267,12 @@ export class SphericalGraphRenderer {
 			},
 			{
 				enableHover: this.profile.enableHoverPicking,
+				pickDistrict: ray => {
+					if (this.detailFrame !== undefined || !this.districtKeys.length || !this.appearance.showContinents || this.appearance.surfaceMode === 'hidden') return undefined;
+					const localRay = ray.clone().applyMatrix4(new Matrix4().copy(this.graphGroup.matrixWorld).invert());
+					const point = this.sphereLayer.districtPoint(localRay);
+					return point ? this.districtKeys[this.ownerAt(point.toArray())] : undefined;
+				},
 				touchDragThresholdPx: 12,
 				touchPickRadiusPx: 10,
 				enableDoubleClick: !this.profile.isMobile,
@@ -281,6 +298,12 @@ export class SphericalGraphRenderer {
 	setSnapshot(snapshot: RenderGraphSnapshot): void {
 		this.assertUsable();
 		const prepared = prepareRenderSnapshot(snapshot);
+		if (this.districtPreviewNodeId !== undefined && !prepared.nodeById.has(this.districtPreviewNodeId)) {
+			this.districtPreviewNodeId = undefined;
+		}
+		const territory = countryTerritoryForDisplay(prepared);
+		this.districtKeys = territory?.countries?.keys ?? [];
+		this.ownerAt = districtOwnerLookup(territory);
 		this.nodeLayer.setSnapshot(prepared);
 		this.pinLayer.setSnapshot(prepared);
 		this.snapshot = prepared;
@@ -293,6 +316,7 @@ export class SphericalGraphRenderer {
 				return;
 			}
 			this.sphereLayer.setSnapshot(prepared);
+			this.setSelectedDistrict(this.selectedDistrictKey);
 			this.edgeLayer.setSnapshot(prepared);
 			this.tagLayer.setSnapshot(prepared);
 			this.labelLayer.setSnapshot(prepared);
@@ -347,6 +371,7 @@ export class SphericalGraphRenderer {
 			if (this.snapshot) releaseTerrainForSnapshot(this.snapshot);
 			this.sphereLayer = this.createSphereLayer();
 			if (this.snapshot) this.sphereLayer.setSnapshot(this.snapshot);
+			this.setSelectedDistrict(this.selectedDistrictKey);
 			this.resize();
 		}
 		this.nodeLayer.updateAppearance(this.appearance);
@@ -366,6 +391,14 @@ export class SphericalGraphRenderer {
 		this.updateAppearance({ ...this.appearance, surfaceMode });
 	}
 
+	setSelectedDistrict(key: string | undefined): boolean {
+		const index = key === undefined ? -1 : this.districtKeys.indexOf(key);
+		this.selectedDistrictKey = index < 0 ? undefined : key;
+		this.sphereLayer.setSelectedDistrict(index);
+		this.requestRender();
+		return index >= 0;
+	}
+
 	setActiveNode(nodeId: string | undefined): void {
 		if (this.selection.activeNodeId === nodeId) {
 			return;
@@ -383,6 +416,12 @@ export class SphericalGraphRenderer {
 		const node =
 			nodeId === undefined ? undefined : this.snapshot?.nodeById.get(nodeId);
 		this.pickingController.setSelectedNode(node);
+	}
+
+	setDistrictPreviewNode(nodeId: string | undefined): void {
+		if (this.districtPreviewNodeId === nodeId) return;
+		this.districtPreviewNodeId = nodeId;
+		this.applySelection();
 	}
 
 	setSelectedTag(tagId: string | undefined): void {
@@ -619,6 +658,9 @@ export class SphericalGraphRenderer {
 	}
 
 	private readonly onControlsChange = (): void => {
+		// Arcball can leave camera.up relative to its starting pose after a drag.
+		// The quaternion is the frame actually displayed, including its roll.
+		this.camera.up.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
 		this.requestRender();
 	};
 
@@ -695,17 +737,12 @@ export class SphericalGraphRenderer {
 		}
 	}
 
-	invalidateViewport(): void { this.resize(); this.requestRender(); }
-
 	private resize(): void {
 		if (this.disposed) {
 			return;
 		}
-		const inspector = this.container.querySelector<HTMLElement>('.spherical-graph-inspector');
-		const pane = inspector && !inspector.hidden ? inspector : undefined;
-		const sceneSize = availableSceneSize(Math.max(1, Math.floor(this.container.clientWidth)),
-			Math.max(1, Math.floor(this.container.clientHeight)), pane?.offsetWidth ?? 0, pane?.offsetHeight ?? 0);
-		const { width, height } = sceneSize;
+		const width = Math.max(1, Math.floor(this.container.clientWidth));
+		const height = Math.max(1, Math.floor(this.container.clientHeight));
 		const pixelRatio = Math.min(
 			this.ownerWindow.devicePixelRatio || 1,
 			this.appearance.mapStyle === 'atlas' ? 1 : this.profile.pixelRatioCap,
@@ -806,9 +843,9 @@ export class SphericalGraphRenderer {
 			// Rotating position AND up preserves the chosen viewing latitude and
 			// roll: both poles stay fixed on screen while the surface turns.
 			this.camera.position.applyQuaternion(rotation);
-			this.camera.up.applyQuaternion(rotation).normalize();
-			this.camera.lookAt(CAMERA_TARGET);
-			this.controls.update();
+			this.camera.quaternion.premultiply(rotation).normalize();
+			this.camera.up.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+			this.camera.updateMatrixWorld();
 		}
 		return true;
 	}
@@ -886,12 +923,17 @@ export class SphericalGraphRenderer {
 	}
 
 	private applySelection(): void {
-		this.nodeLayer.updateSelection(this.selection);
-		this.edgeLayer.updateSelection(this.selection.selectedNodeId);
-		this.edgeLayer.updateHover(this.selection.hoveredNodeId);
-		this.tagLayer.updateSelection(this.selection.selectedNodeId);
+		// Share the normal selection visuals while keeping map and keyboard actions
+		// bound to the node the user actually clicked.
+		const visual = this.districtPreviewNodeId === undefined
+			? this.selection
+			: { ...this.selection, selectedNodeId: this.districtPreviewNodeId };
+		this.nodeLayer.updateSelection(visual);
+		this.edgeLayer.updateSelection(visual.selectedNodeId);
+		this.edgeLayer.updateHover(visual.hoveredNodeId);
+		this.tagLayer.updateSelection(visual.selectedNodeId);
 		this.tagLayer.updateSelectedTag(this.selectedTagId);
-		this.labelLayer.updateSelection(this.selection);
+		this.labelLayer.updateSelection(visual);
 		this.requestRender();
 	}
 

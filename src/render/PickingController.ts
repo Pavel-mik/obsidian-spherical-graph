@@ -1,7 +1,7 @@
 import { CARTOGRAPHY as T } from './cartography';
-import { Camera, Raycaster, Vector2, type Vector3 } from 'three';
+import { Camera, type Ray, Raycaster, Vector2, type Vector3 } from 'three';
 import { NodeLayer } from './NodeLayer';
-import { RenderNode, RenderTag } from './renderTypes';
+import { type DistrictPointer, RenderNode, RenderTag } from './renderTypes';
 import { TagLayer } from './TagLayer';
 import { isPointOccludedByGlobe } from './tagGeometry';
 import type { SurfaceMode } from '../settings/settings';
@@ -9,6 +9,7 @@ import type { SurfaceMode } from '../settings/settings';
 const CLICK_DRAG_THRESHOLD_PX = 5;
 
 export interface PickingOptions {
+	pickDistrict?: (ray: Ray) => string | undefined;
 	enableHover?: boolean;
 	touchDragThresholdPx?: number;
 	touchPickRadiusPx?: number;
@@ -20,7 +21,7 @@ export interface PickingOptions {
 
 export interface PickingCallbacks {
 	onHover(item: PickedGraphItem | undefined): void;
-	onSelect(item: PickedGraphItem | undefined): void;
+	onSelect(item: PickedGraphItem | { kind: 'district'; key: string; pointer: DistrictPointer } | undefined): void;
 	onOpen(node: RenderNode, openInNewLeaf: boolean): void;
 }
 
@@ -183,6 +184,15 @@ export class PickingController {
 		}
 		this.selectedNode =
 			item?.kind === 'node' ? item.node : undefined;
+		if (!item && this.options.pickDistrict && this.setRay(event.clientX, event.clientY)) {
+			// Tolerance probes may have moved the ray. Only the original tap selects land.
+			const key = this.options.pickDistrict(this.raycaster.ray);
+			if (key !== undefined) {
+				const { clientX, clientY, pointerType } = event;
+				this.callbacks.onSelect({ kind: 'district', key, pointer: { clientX, clientY, pointerType } });
+				return;
+			}
+		}
 		this.callbacks.onSelect(item);
 	};
 
@@ -238,19 +248,21 @@ export class PickingController {
 		}
 	};
 
-	private pick(
-		clientX: number,
-		clientY: number,
-	): PickedGraphItem | undefined {
+	private setRay(clientX: number, clientY: number): boolean {
 		const rectangle = this.canvas.getBoundingClientRect();
 		if (rectangle.width <= 0 || rectangle.height <= 0) {
-			return undefined;
+			return false;
 		}
 		this.pointer.set(
 			((clientX - rectangle.left) / rectangle.width) * 2 - 1,
 			-((clientY - rectangle.top) / rectangle.height) * 2 + 1,
 		);
 		this.raycaster.setFromCamera(this.pointer, this.camera);
+		return true;
+	}
+
+	private pick(clientX: number, clientY: number): PickedGraphItem | undefined {
+		if (!this.setRay(clientX, clientY)) return undefined;
 		const candidates: Array<{
 			distance: number;
 			item: PickedGraphItem;

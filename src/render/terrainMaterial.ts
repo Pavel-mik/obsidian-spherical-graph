@@ -1,4 +1,5 @@
 import { ATLAS_LIGHT_GLSL, CARTOGRAPHY as T } from './cartography';
+import { DISTRICT_TINT_GLSL } from './districtSelection';
 
 /** Fine optical mineral detail over real displaced geometry. No layout writes. */
 export function sculptedLandFragment(noise: string): string {
@@ -18,6 +19,7 @@ export function sculptedLandFragment(noise: string): string {
   varying vec3 terrainViewPosition;
   varying vec3 terrainViewNormal;
   ${noise}
+  ${DISTRICT_TINT_GLSL}
   void main() {
    vec3 p = normalize(sphereDirection);
    vec3 warp = vec3(atlasNoise(p*8.0),atlasNoise(p*8.0+7.1),atlasNoise(p*8.0+19.3))-0.5;
@@ -30,6 +32,7 @@ export function sculptedLandFragment(noise: string): string {
    color = mix(color,mineralA,smoothstep(0.43,0.76,patchC)*0.10*detailFade);
    // Country identity changes hue, not just the brightness of one family.
    color *= mix(vec3(1.0),landCountryTint,${T.material.countryTintStrength.toFixed(2)});
+   color = districtTint(color);
    color = mix(color,landLightColor,0.04*(1.0-landElevation));
    color = mix(color,landShadeColor,0.18*smoothstep(0.25,0.90,landElevation));
    vec3 baseNormal = normalize(terrainViewNormal);

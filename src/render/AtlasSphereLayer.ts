@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Group, LineBasicMaterial, LineSegments, Mesh, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, LineBasicMaterial, LineSegments, Mesh, type Ray, ShaderMaterial, Sphere, Vector3 } from 'three';
 import { SPHERE_RADIUS } from '../constants';
 import { createIntrinsicSphericalGrid } from '../geography/sphericalGrid';
 import { hashString } from '../geometry/deterministicHash';
@@ -7,6 +7,7 @@ import type { AppearanceSettings } from '../settings/settings';
 import { CARTOGRAPHY as T } from './cartography';
 import { buildCountryBorders } from './countryGeometry';
 import { countryTerritoryForDisplay } from './countryPresentation';
+import { districtGridFor, DISTRICT_VERTEX_GLSL, DISTRICT_MASK_GLSL, DISTRICT_TINT_GLSL } from './districtSelection';
 import { renderedIslandRadius, selectRenderedIslandNodeIndices } from './landGeometry';
 import { createLandSupportModel, sampleOwnedLand } from './landSupport';
 import type { PreparedRenderSnapshot, RenderTheme } from './renderTypes';
@@ -16,19 +17,22 @@ function lineLayer() { return new LineSegments(new BufferGeometry(), new LineBas
 /** A single lit sphere. Geography, coast and country ink share the saved intrinsic grid. */
 export class AtlasSphereLayer {
 	private readonly material = new ShaderMaterial({
-		vertexColors: true, uniforms: { water: { value: new Color() }, land: { value: true }, rim: { value: true }, opacity: { value: 1 } },
+		vertexColors: true, uniforms: { water: { value: new Color() }, land: { value: true }, rim: { value: true }, opacity: { value: 1 }, selectedDistrict: { value: -1 } },
 		vertexShader: `
 			varying vec3 tint, direction, viewNormal, eye;
+			${DISTRICT_VERTEX_GLSL}
 			void main() {
+				${DISTRICT_MASK_GLSL}
 				tint=color; direction=normalize(position); viewNormal=normalMatrix*direction;
 				vec4 p=modelViewMatrix*vec4(position,1.0); eye=-p.xyz; gl_Position=projectionMatrix*p;
 			}`,
 		fragmentShader: `
 			varying vec3 tint, direction, viewNormal, eye;
 			uniform vec3 water; uniform bool land, rim; uniform float opacity;
+			${DISTRICT_TINT_GLSL}
 			void main() {
 				vec3 n=normalize(viewNormal), d=normalize(direction);
-				vec3 base=land?tint:water;
+				vec3 base=land?districtTint(tint):water;
 				float light=max(dot(n, normalize(vec3(-0.45,0.65,0.7))),0.0);
 				vec2 ll=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.0,1.0)))*3.81972;
 				vec2 grid=abs(fract(ll+0.5)-0.5)/max(fwidth(ll),vec2(0.0001));
@@ -61,7 +65,7 @@ export class AtlasSphereLayer {
 		this.snapshot = snapshot;
 		if (previous && previous.topologyRevision === snapshot.topologyRevision && previous.layoutRevision === snapshot.layoutRevision) return;
 		const territory = countryTerritoryForDisplay(snapshot);
-		const grid = createIntrinsicSphericalGrid(territory?.subdivision ?? 4);
+		const grid = territory ? districtGridFor(territory) : createIntrinsicSphericalGrid(4);
 		const seed = hashString(snapshot.layoutRevision);
 		const degrees = snapshot.nodes.map(node => node.degree);
 		const model = !territory && snapshot.geography.continents.length ? createLandSupportModel(snapshot.geography, snapshot.positions, snapshot.edges, seed, degrees) : undefined;
@@ -108,6 +112,9 @@ export class AtlasSphereLayer {
 		const geometry = this.sphere.geometry = new BufferGeometry();
 		geometry.setAttribute('position', new BufferAttribute(Float32Array.from(positions), 3));
 		geometry.setIndex(indices);
+		const districtIds = new Float32Array(positions.length / 3).fill(-1);
+		districtIds.set(this.countries);
+		geometry.setAttribute('districtId', new BufferAttribute(districtIds, 1));
 		geometry.setAttribute('color', new BufferAttribute(new Float32Array(positions.length), 3));
 		this.coast.geometry.dispose(); this.coast.geometry = new BufferGeometry();
 		this.coast.geometry.setAttribute('position', new BufferAttribute(Float32Array.from(coast), 3));
@@ -147,6 +154,14 @@ export class AtlasSphereLayer {
 		this.material.uniforms.opacity!.value = this.material.transparent ? Math.min(0.3, appearance.surfaceOpacity) : 1;
 		if (changed) this.recolor();
 	}
+	setSelectedDistrict(index: number): void {
+		this.material.uniforms.selectedDistrict!.value = index;
+	}
+
+	districtPoint(ray: Ray): Vector3 | null {
+		return ray.intersectSphere(new Sphere(new Vector3(), SPHERE_RADIUS), new Vector3());
+	}
+
 	// Spherical occlusion is shared by picking and labels. This surface adds no mountains.
 	isTerrainOccluded(): boolean { return false; }
 	render(): void { /* All camera-dependent lighting runs in the shader. */ }

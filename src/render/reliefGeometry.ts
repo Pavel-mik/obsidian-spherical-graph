@@ -4,19 +4,22 @@ import type { LandSurfaceData } from './landGeometry';
 import { TerrainSurface } from './terrainSurface';
 import { CARTOGRAPHY as T } from './cartography';
 import { buildTerrainTree } from './terrainOcclusion';
+import { districtOwnerLookup } from './districtSelection';
+import type { RenderGeography } from './renderTypes';
 
 /** Preserve raw buffers; only these derived buffers contain real elevation. */
-export function decorateLandRelief(data:LandSurfaceData,surface:TerrainSurface):LandSurfaceData{
+export function decorateLandRelief(data:LandSurfaceData,surface:TerrainSurface,territory?:RenderGeography['territory']):LandSurfaceData{
  const positions:number[]=[],normals:number[]=[],elevations:number[]=[],strata:number[]=[],indices:number[]=[],shades:number[]=[],tints:number[]=[];
- const cache=new Map<string,{point:Vec3;normal:Vec3;height:number;signal:number}>();
+ const districtIds:number[]=[],ownerAt=districtOwnerLookup(territory);
+ const cache=new Map<string,{point:Vec3;normal:Vec3;height:number;signal:number;district:number}>();
  let strataStride=1;
  const key=(p:Vec3):string=>p.map(v=>Math.round(v*1e6)).join(',');
- const sampleAt=(n:Vec3):{point:Vec3;normal:Vec3;height:number;signal:number}=>{
+ const sampleAt=(n:Vec3):{point:Vec3;normal:Vec3;height:number;signal:number;district:number}=>{
   const k=key(n);let sample=cache.get(k);
   if(!sample){
    const h=surface.heightAt(n);
    const radius=SPHERE_RADIUS+.0025+h,p:Vec3=[n[0]*radius,n[1]*radius,n[2]*radius];
-   sample={point:p,normal:n,height:h,signal:surface.strataAt(n)};cache.set(k,sample);
+   sample={point:p,normal:n,height:h,signal:surface.strataAt(n),district:ownerAt(n)};cache.set(k,sample);
   }
   return sample;
  };
@@ -30,6 +33,7 @@ export function decorateLandRelief(data:LandSurfaceData,surface:TerrainSurface):
   const samples=[sampleAt(a.n),sampleAt(b.n),sampleAt(c.n)];
   const p=samples[0]!.point,q=samples[1]!.point,r=samples[2]!.point,face=crossVec3([q[0]-p[0],q[1]-p[1],q[2]-p[2]],[r[0]-p[0],r[1]-p[1],r[2]-p[2]]);
   if(Math.hypot(...face)<1e-10)return;
+  districtIds.push(samples[0]!.district,samples[1]!.district,samples[2]!.district);
   let normal=normalizeVec3(face);if(normal[0]*a.n[0]+normal[1]*a.n[1]+normal[2]*a.n[2]<0)normal=normal.map(v=>-v) as unknown as Vec3;
   const phase=((a.signal+b.signal+c.signal)/3*T.material.reliefBands)%1,riser=phase>T.material.terraceRampStart&&phase<T.material.terraceRampEnd;
   [a,b,c].forEach((corner,i)=>{const s=samples[i]!,n=riser?normal:normalizeVec3([corner.n[0]*.94+s.normal[0]*.06,corner.n[1]*.94+s.normal[1]*.06,corner.n[2]*.94+s.normal[2]*.06]);positions.push(...s.point);normals.push(...n);elevations.push(s.height/(SPHERE_RADIUS*T.material.geometricDisplacement));strata.push(corner.signal);indices.push(color);shades.push(corner.shade);tints.push(...corner.tint);});
@@ -90,6 +94,7 @@ export function decorateLandRelief(data:LandSurfaceData,surface:TerrainSurface):
  };
  const reliefPositions=new Float32Array(positions);
  return {...data,reliefPositions,occlusionTree:buildTerrainTree(reliefPositions),reliefNormals:new Float32Array(normals),reliefElevations:new Float32Array(elevations),
+  reliefDistrictIds:new Float32Array(districtIds),
   reliefColorIndices:new Uint8Array(indices),reliefShades:new Float32Array(shades),reliefCountryTints:new Float32Array(tints),reliefStrata:new Float32Array(strata),
   reliefBeachPositions:beach,coastalWallPositions:new Float32Array(walls),
   reliefCoastPositions:lift(data.coastInkPositions??data.coastPositions,.009),
